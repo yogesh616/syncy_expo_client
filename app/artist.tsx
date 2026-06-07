@@ -18,13 +18,13 @@ import { useLocalSearchParams, router } from "expo-router";
 import { getSongs } from "../utility/functions";
 import { useAudioPlayerContext } from "@/context/Context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-
+import { Ionicons } from "@expo/vector-icons";
 const CACHE_PREFIX = "artist_songs_";
 const CACHE_DURATION = 30 * 60 * 1000; // 30 minutes
 
 export default function ArtistScreen() {
   const { token, name, subtitle, image, follower_count } = useLocalSearchParams();
-  const { playTrack } = useAudioPlayerContext();
+  const { playTrack, currentTrack} = useAudioPlayerContext();
 
   const [topSongs, setTopSongs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -154,6 +154,7 @@ export default function ArtistScreen() {
       item.image?.find((img) => img.quality === "500x500") ||
       item.image?.[2] ||
       item.image?.[0];
+    const isPlaying = currentTrack?.id === item.id;
 
     return (
       <TouchableOpacity
@@ -168,6 +169,22 @@ export default function ArtistScreen() {
             // Add cache control
             cachePolicy="memory-disk"
           />
+          {isPlaying && (
+    <View
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        justifyContent: "center",
+        alignItems: "center",
+        backgroundColor: "rgba(0,0,0,0.35)",
+      }}
+    >
+      <Ionicons name="musical-notes" size={22} color="#1DB954" />
+    </View>
+  )}
         </View>
         <Text style={styles.songTileTitle} numberOfLines={1}>
           {item.name}

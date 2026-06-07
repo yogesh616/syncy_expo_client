@@ -7,6 +7,8 @@ import { ErrorBoundary } from "react-error-boundary";
 import { ClerkProvider, ClerkLoaded, useAuth } from '@clerk/clerk-expo';
 import * as SecureStore from 'expo-secure-store';
 import { AudioPlayerProvider } from "../context/Context";
+import MiniPlayer from "@/components/miniplayer";
+
 
 // Token cache for Clerk
 const tokenCache = {
@@ -117,6 +119,7 @@ function InitialLayout() {
         <Stack.Screen name="(auth)/sign-up" />
         <Stack.Screen name="oauth-native-callback" />
       </Stack>
+      <MiniPlayer />
     </AudioPlayerProvider>
   );
 }

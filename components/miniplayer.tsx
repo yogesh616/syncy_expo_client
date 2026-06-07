@@ -1,16 +1,18 @@
 // components/miniplayer.tsx
 
-import { View, Text, Image, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { useAudioPlayerContext } from "@/context/Context";
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useAudioPlayerContext } from "@/context/Context";
-import Animated, { 
-  useSharedValue, 
-  useAnimatedStyle, 
-  withSpring,
-  withTiming 
-} from 'react-native-reanimated';
 import { useEffect } from 'react';
+import { Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
 export default function MiniPlayer() {
   const router = useRouter();
@@ -21,20 +23,52 @@ export default function MiniPlayer() {
   } = useAudioPlayerContext();
 
   const translateY = useSharedValue(100);
+  const opacity = useSharedValue(0);
+  const scale = useSharedValue(0.85);
 
   useEffect(() => {
     if (currentTrack) {
+      // Entry animation: slide up + fade in + scale up with slight bounce
       translateY.value = withSpring(0, {
-        damping: 15,
-        stiffness: 150,
+        damping: 18,
+        stiffness: 120,
+        mass: 0.8,
       });
+      
+      opacity.value = withTiming(1, {
+        duration: 300,
+        easing: Easing.out(Easing.ease),
+      });
+      
+      scale.value = withSequence(
+        withTiming(1.05, { duration: 200, easing: Easing.out(Easing.cubic) }),
+        withSpring(1, { damping: 12, stiffness: 150 })
+      );
     } else {
-      translateY.value = withTiming(100, { duration: 200 });
+      // Exit animation: slide down + fade out + scale down
+      translateY.value = withTiming(100, { 
+        duration: 250,
+        easing: Easing.in(Easing.ease),
+      });
+      
+      opacity.value = withTiming(0, { 
+        duration: 200,
+        easing: Easing.in(Easing.ease),
+      });
+      
+      scale.value = withTiming(0.85, { 
+        duration: 200,
+        easing: Easing.in(Easing.cubic),
+      });
     }
   }, [currentTrack]);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
+    transform: [
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
+    opacity: opacity.value,
   }));
 
   if (!currentTrack) return null;
@@ -70,10 +104,10 @@ export default function MiniPlayer() {
         {/* Track Info */}
         <View style={styles.info}>
           <Text style={styles.title} numberOfLines={1}>
-            {currentTrack.name || currentTrack.title || 'Unknown Track'}
+            {currentTrack.name.replace(/&quot;/g, '"') || currentTrack.title.replace(/&quot;/g, '"') || 'Unknown Track'}
           </Text>
           <Text style={styles.artist} numberOfLines={1}>
-            {artistName}
+            {artistName.replace(/&quot;/g, '"')}
           </Text>
         </View>
 
@@ -113,10 +147,10 @@ export default function MiniPlayer() {
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    bottom: Platform.OS === 'ios' ? 88 : 64, // Tab bar height
+    bottom: Platform.OS === 'ios' ? 96 : 96,
     left: 8,
     right: 8,
-    height: 56, // Compact height
+    height: 56,
     backgroundColor: '#1a1a1a',
     borderRadius: 8,
     overflow: 'hidden',

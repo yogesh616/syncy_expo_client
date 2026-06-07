@@ -1,22 +1,25 @@
 // app/(tabs)/search.jsx
 
+import { useAudioPlayerContext } from "@/context/Context";
+import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import axios from "axios";
+import { router, useLocalSearchParams } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
+  ActivityIndicator,
   FlatList,
   Image,
+  StyleSheet,
+  Text,
+  TextInput,
   TouchableOpacity,
-  ActivityIndicator,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
-import axios from "axios";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { router } from "expo-router";
-import { useAudioPlayerContext } from "@/context/Context";
+
+import { API_URL } from "../../utility/functions";
 
 const SEARCH_DELAY = 500;
 const RECENT_SEARCHES_KEY = "recent_searches";
@@ -24,6 +27,7 @@ const MAX_RECENT = 5;
 const PAGE_SIZE = 20;
 
 export default function SearchScreen() {
+  const { artistName } = useLocalSearchParams();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [results, setResults] = useState([]);
@@ -39,7 +43,7 @@ export default function SearchScreen() {
   const isFetchingRef = useRef(false);
   const abortControllerRef = useRef(null);
 
-  const { playTrack } = useAudioPlayerContext();
+  const { playTrack, currentTrack } = useAudioPlayerContext();
 
   // Load recent searches on mount
   useEffect(() => {
@@ -107,6 +111,18 @@ export default function SearchScreen() {
     fetchSongs(debouncedQuery, 1, { append: false });
   }, [debouncedQuery]);
 
+  // Fetch singer from player component if artistName param is present
+
+  useEffect(() => {
+    if (artistName) {
+      setQuery(artistName);
+      setDebouncedQuery(artistName);
+      setPage(1);
+      setHasMore(true);
+    }
+  }, [artistName]);
+
+
   async function fetchSongs(q, pageNumber, { append }) {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
@@ -125,7 +141,7 @@ export default function SearchScreen() {
 
     try {
       const { data } = await axios.get(
-        `https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${encodeURIComponent(
+        `${API_URL}/search/songs?query=${encodeURIComponent(
           q
         )}&limit=${PAGE_SIZE}&page=${pageNumber}`,
         { signal: controller.signal }
@@ -208,10 +224,10 @@ export default function SearchScreen() {
     const durationLabel =
       minutes || seconds ? `${minutes}:${seconds.toString().padStart(2, "0")}` : "";
 
-    const plays =
-      item.playCount && item.playCount !== ""
-        ? Number(item.playCount).toLocaleString("en-IN")
-        : null;
+    const plays = item.playCount 
+  ? Number(item.playCount).toLocaleString("en-IN") 
+  : null;
+    const isPlaying = currentTrack?.id === item.id
 
     return (
       <TouchableOpacity
@@ -219,16 +235,48 @@ export default function SearchScreen() {
         activeOpacity={0.8}
         onPress={() => sendSongToPlayer(item)}
       >
-        <Image
-          source={{ uri: cover?.link || "https://via.placeholder.com/56" }}
-          style={styles.resultImage}
-        />
+       <View
+  style={{
+    width: 56,
+    height: 56,
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: "#333",
+    marginBottom: 8,
+    position: "relative",
+  }}
+>
+  <Image
+    source={{ uri: cover?.url || "https://via.placeholder.com/56" }}
+    style={{ width: "100%", height: "100%" }}
+  />
+
+  {isPlaying && (
+    <View
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        justifyContent: "center",
+        alignItems: "center",
+        backgroundColor: "rgba(0,0,0,0.35)",
+      }}
+    >
+      <Ionicons name="musical-notes" size={22} color="#1DB954" />
+    </View>
+  )}
+</View>
+
+        
         <View style={styles.resultInfo}>
           <Text style={styles.resultTitle} numberOfLines={1}>
-            {item.name}
+            {item.name?.replace(/&quot;/g, '"') || "Unknown Title"}
           </Text>
+         
           <Text style={styles.resultSubtitle} numberOfLines={1}>
-            {item.primaryArtists}
+             {item.artists?.primary?.map(a => a.name).join(", ")?.replace(/&quot;/g, '"') || "Unknown Artist"}
           </Text>
           <View style={styles.resultMetaRow}>
             {item.language && <Text style={styles.resultMeta}>{item.language}</Text>}
@@ -355,7 +403,7 @@ const styles = StyleSheet.create({
   loadingText: { marginTop: 10, color: "#9a9a9a" },
   errorText: { color: "#ff6b6b" },
   emptyText: { color: "#9a9a9a" },
-  listContent: { paddingHorizontal: 16, paddingBottom: 32, paddingTop: 8 },
+  listContent: { paddingHorizontal: 16, paddingBottom: 32, paddingTop: 8, marginBottom: 8 },
   resultRow: { flexDirection: "row", alignItems: "center", marginBottom: 14 },
   resultImage: { width: 56, height: 56, borderRadius: 8, backgroundColor: "#222", marginRight: 12 },
   resultInfo: { flex: 1 },

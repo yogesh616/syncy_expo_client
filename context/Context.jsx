@@ -6,7 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const AudioPlayerContext = createContext(null);
 const RECENT_PLAYED_KEY = "RECENT_PLAYED";
-const MAX_RECENT_TRACKS = 4;
+const MAX_RECENT_TRACKS = 10;
 
 export function AudioPlayerProvider({ children }) {
   const [currentTrack, setCurrentTrack] = useState(null);
@@ -19,6 +19,8 @@ export function AudioPlayerProvider({ children }) {
   const [originalQueue, setOriginalQueue] = useState([]); // For unshuffle
   const [isShuffled, setIsShuffled] = useState(false);
   const [repeatMode, setRepeatMode] = useState("off"); // "off" | "all" | "one"
+
+  
 
   const player = useAudioPlayer(source, {
     updateInterval: 500,
@@ -39,9 +41,9 @@ export function AudioPlayerProvider({ children }) {
           interruptionMode: 'duckOthers', // iOS: lower other audio
           interruptionModeAndroid: 'duckOthers', // Android: lower other audio
         });
-        console.log('✅ Audio mode configured for background playback');
+       // console.log('✅ Audio mode configured for background playback');
       } catch (error) {
-        console.error('❌ Failed to configure audio mode:', error);
+       // console.error('❌ Failed to configure audio mode:', error);
       }
     }
 
@@ -63,7 +65,7 @@ export function AudioPlayerProvider({ children }) {
         setRecentPlayedTracks(Array.isArray(parsed) ? parsed : []);
       }
     } catch (e) {
-      console.log("Failed to load recent tracks:", e);
+      //console.log("Failed to load recent tracks:", e);
     }
   }
 
@@ -76,7 +78,7 @@ export function AudioPlayerProvider({ children }) {
       await AsyncStorage.setItem(RECENT_PLAYED_KEY, JSON.stringify(updated));
       setRecentPlayedTracks(updated);
     } catch (e) {
-      console.log("Failed to save recent track:", e);
+     // console.log("Failed to save recent track:", e);
     }
   }
 
@@ -90,6 +92,7 @@ export function AudioPlayerProvider({ children }) {
       playNext();
     } else {
       // End of queue, stop
+      player.seekTo(0);
       player.pause();
     }
   }
@@ -209,8 +212,16 @@ export function AudioPlayerProvider({ children }) {
 
   const togglePlayPause = () => {
     if (!source) return;
-    if (status?.playing) player.pause();
-    else player.play();
+    // Check if song finished (position >= duration - 1 second tolerance)
+     const isAtEnd = status?.currentTime >= (status?.duration - 1);
+    if (status?.playing) { player.pause();
+    }
+    else { 
+      if(isAtEnd) {
+        player.seekTo(0);
+      }
+      player.play();
+    }
   };
 
   const seekToStart = () => {

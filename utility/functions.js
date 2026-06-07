@@ -1,12 +1,15 @@
 // functions.js
 import axios from "axios";
 
+
+const API_URL = 'https://saavn.sumit.co/api'
+
 async function getSongs(artistName, pageNumber = 1) {
   if (!artistName) return [];
 
   try {
     const { data } = await axios.get(
-      `https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${encodeURIComponent(
+      `${API_URL}/search/songs?query=${encodeURIComponent(
         artistName
       )}&limit=20&page=${pageNumber}`
     );
@@ -14,7 +17,7 @@ async function getSongs(artistName, pageNumber = 1) {
     const results = data?.data?.results || [];
     return results;
   } catch (err) {
-    console.log("getSongs error:", err);
+   // console.log("getSongs error:", err);
     return []; // always return an array
   }
 }
@@ -213,9 +216,9 @@ async function fetchKeys() {
     return data;
   }
   catch (err) {
-    console.log(err)
+   // console.log(err)
   }
 }
 
-export { getSongs, playerSongs, fetchKeys };
+export { API_URL, fetchKeys, getSongs, playerSongs };
 

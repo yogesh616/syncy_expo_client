@@ -1,19 +1,20 @@
-// app/player.jsx (or wherever your player is)
-
-import React, { useEffect, useMemo, useState, useRef } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Image,
-  TouchableOpacity,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
-import { useLocalSearchParams } from "expo-router";
+// app/player.jsx
 import { useAudioPlayerContext } from "@/context/Context";
+import { getNextSongRecommendations } from "@/utility/algorithm";
 import { Ionicons } from "@expo/vector-icons";
 import Slider from "@react-native-community/slider";
+import { useLocalSearchParams, router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function PlayerScreen() {
   const { song } = useLocalSearchParams();
@@ -29,11 +30,36 @@ export default function PlayerScreen() {
     toggleShuffle,
     repeatMode,
     toggleRepeat,
+    recentPlayedTracks
   } = useAudioPlayerContext();
 
   const [isSeeking, setIsSeeking] = useState(false);
   const [seekProgress, setSeekProgress] = useState(0);
   const seekTimeoutRef = useRef(null);
+  const previousTrackId = useRef(null);
+  const [recommendations, setRecommendations] = useState([]);
+  const [isRecDrawerOpen, setIsRecDrawerOpen] = useState(false);
+
+  // Generate recommendations whenever current track or recent tracks change
+  useEffect(() => {
+    const generateRecommendations = async () => {
+      if (!currentTrack?.id) return;
+
+      try {
+        const recs = await getNextSongRecommendations(
+          currentTrack,
+          recentPlayedTracks,
+          20
+        );
+        setRecommendations(Array.isArray(recs) ? recs.slice(0, 10) : []);
+      } catch (error) {
+       // console.error("❌ Recommendation error:", error.message);
+        setRecommendations([]);
+      }
+    };
+
+    generateRecommendations();
+  }, [currentTrack?.id, recentPlayedTracks]);
 
   // Parse song param
   const songFromParams = useMemo(() => {
@@ -45,22 +71,35 @@ export default function PlayerScreen() {
     }
   }, [song]);
 
-  // Play track if passed via params
+  // Play song when currentTrack changes 
+  useEffect(() => {
+   playTrack(currentTrack);
+  }, [currentTrack]);
+
+  // Auto-play when track changes (from params or context)
   useEffect(() => {
     if (songFromParams && songFromParams.id !== currentTrack?.id) {
       playTrack(songFromParams);
+      previousTrackId.current = songFromParams.id;
     }
   }, [songFromParams]);
+
+  // Auto-play when currentTrack changes (next/previous/shuffle)
+  useEffect(() => {
+    if (currentTrack && currentTrack.id !== previousTrackId.current) {
+      // Track changed, ensure it's playing
+      if (!status?.playing) {
+        togglePlayPause();
+      }
+      previousTrackId.current = currentTrack.id;
+    }
+  }, [currentTrack?.id]);
 
   // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       if (seekTimeoutRef.current) clearTimeout(seekTimeoutRef.current);
     };
-  }, []);
-
-  useEffect(() => {
-    togglePlayPause();
   }, []);
 
   const track = currentTrack || songFromParams;
@@ -72,7 +111,6 @@ export default function PlayerScreen() {
         edges={["top", "left", "right", "bottom"]}
       >
         <StatusBar style="light" backgroundColor="#050509" />
-        {/* Skeleton UI - same as before */}
         <View style={styles.container}>
           <View style={[styles.artWrapper, styles.skeletonBox]} />
           <View style={styles.metaWrapper}>
@@ -98,10 +136,18 @@ export default function PlayerScreen() {
   const displayTime = duration * displayProgress;
 
   // Repeat icon based on mode
-  const repeatIcon =
-    repeatMode === "one"
-      ? "repeat-outline" // Or use "repeat-1" if available
-      : "repeat";
+  const getRepeatIcon = () => {
+    if (repeatMode === "one") return "repeat";
+    if (repeatMode === "all") return "repeat";
+    return "repeat";
+  };
+
+  function searchSinger(artistName) {
+    router.push({
+      pathname: "/search",
+      params: { artistName: artistName }
+    })
+  }
 
   return (
     <SafeAreaView
@@ -112,9 +158,15 @@ export default function PlayerScreen() {
 
       {/* Top bar */}
       <View style={styles.topBar}>
-        <View style={styles.topTitleWrapper}>
-          <Text style={styles.topTitle}>Now Playing</Text>
-        </View>
+        <Text style={{color: "#050509"}}>.</Text>
+        <Text style={styles.topTitle}>Now Playing</Text>
+
+        <TouchableOpacity
+          onPress={() => setIsRecDrawerOpen(v => !v)}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="list" size={22} color="#fff" />
+        </TouchableOpacity>
       </View>
 
       <View style={styles.container}>
@@ -127,37 +179,34 @@ export default function PlayerScreen() {
         </View>
 
         {/* Title / artist */}
-       <View style={styles.metaWrapper}>
-         <Text style={styles.title} numberOfLines={1}>
-           {track.name.replace(/&quot;/g, '"')}
-         </Text>
-         <Text style={styles.subtitle} numberOfLines={1}>
-           {track.primaryArtists.replace(/&quot;/g, '"')}
-         </Text>
-       </View>
+        <View style={styles.metaWrapper}>
+          <Text style={styles.title} numberOfLines={1}>
+            {track.name.replace(/&quot;/g, '"')}
+          </Text>
+          <Pressable onPress={() =>searchSinger(track.primaryArtists)} >
+            <Text style={styles.subtitle} numberOfLines={1}>
+              {track.primaryArtists.replace(/&quot;/g, '"')}
+            </Text>
+          </Pressable>
+        </View>
 
-
-
-        {/* Waveform + Slider */}
-        <View style={styles.waveformWrapper}>
+        {/* Seekbar with time */}
+        <View style={styles.seekbarWrapper}>
           <View style={styles.timeRow}>
             <Text style={styles.timeText}>{formatTime(displayTime)}</Text>
             <Text style={styles.timeText}>{formatTime(duration)}</Text>
           </View>
 
-          <View style={styles.waveRow}>
-            <View style={styles.waveSegmentRow}>
-              <WaveBar progress={displayProgress} />
-            </View>
-
+          <View style={styles.seekbarContainer}>
+            {/* Slider (must be first to calculate thumb position) */}
             <Slider
-              style={styles.hiddenSlider}
+              style={styles.slider}
               minimumValue={0}
               maximumValue={1}
               value={displayProgress}
-              minimumTrackTintColor="transparent"
-              maximumTrackTintColor="transparent"
-              thumbTintColor="transparent"
+              minimumTrackTintColor="#1DB954"
+              maximumTrackTintColor="#2a2a2a"
+              thumbTintColor="#1DB954"
               onSlidingStart={(val) => {
                 setIsSeeking(true);
                 setSeekProgress(val);
@@ -179,6 +228,16 @@ export default function PlayerScreen() {
                 }, 200);
               }}
             />
+            
+            {/* Glow effect on thumb */}
+            <View
+              style={[
+                styles.thumbGlow,
+                {
+                  left: `${displayProgress * 100}%`,
+                },
+              ]}
+            />
           </View>
         </View>
 
@@ -191,7 +250,7 @@ export default function PlayerScreen() {
           >
             <Ionicons
               name="shuffle"
-              size={20}
+              size={22}
               color={isShuffled ? "#1DB954" : "#6b6b6b"}
             />
           </TouchableOpacity>
@@ -201,14 +260,18 @@ export default function PlayerScreen() {
             onPress={toggleRepeat}
             activeOpacity={0.7}
           >
-            <Ionicons
-              name={repeatIcon}
-              size={20}
-              color={repeatMode !== "off" ? "#1DB954" : "#6b6b6b"}
-            />
-            {repeatMode === "one" && (
-              <Text style={styles.repeatOneIndicator}>1</Text>
-            )}
+            <View style={styles.repeatButtonContent}>
+              <Ionicons
+                name={getRepeatIcon()}
+                size={22}
+                color={repeatMode !== "off" ? "#1DB954" : "#6b6b6b"}
+              />
+              {repeatMode === "one" && (
+                <View style={styles.repeatOneBadge}>
+                  <Text style={styles.repeatOneText}>1</Text>
+                </View>
+              )}
+            </View>
           </TouchableOpacity>
         </View>
 
@@ -219,7 +282,7 @@ export default function PlayerScreen() {
             activeOpacity={0.8}
             onPress={playPrevious}
           >
-            <Ionicons name="play-back" size={32} color="#fff" />
+            <Ionicons name="play-back" size={36} color="#fff" />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -229,7 +292,7 @@ export default function PlayerScreen() {
           >
             <Ionicons
               name={isPlaying ? "pause" : "play"}
-              size={32}
+              size={36}
               color="#000"
             />
           </TouchableOpacity>
@@ -239,38 +302,55 @@ export default function PlayerScreen() {
             activeOpacity={0.8}
             onPress={playNext}
           >
-            <Ionicons name="play-forward" size={32} color="#fff" />
+            <Ionicons name="play-forward" size={36} color="#fff" />
           </TouchableOpacity>
         </View>
       </View>
+   
+      {isRecDrawerOpen && (
+        <View style={styles.recDrawer}>
+          <View style={styles.topBar}>
+            <Text style={styles.recTitle}>Suggestions</Text>
+            <TouchableOpacity
+              onPress={() => setIsRecDrawerOpen(v => !v)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="close" size={22} color="#fff" />
+            </TouchableOpacity>
+          </View>
+
+          {recommendations.length > 0 ? (
+            recommendations.map((song) => (
+              <TouchableOpacity
+                key={song.id}
+                style={styles.recItem}
+                onPress={() => {
+                  playTrack(song);
+                  setIsRecDrawerOpen(false);
+                }}
+              >
+                <Image
+                  source={{ uri: song.image?.[1]?.link }}
+                  style={styles.recImage}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.recSong} numberOfLines={1}>
+                    {song.name.replace(/&quot;/g, '"')}
+                  </Text>
+                  <Text style={styles.recArtist} numberOfLines={1}>
+                    {song.primaryArtists}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))
+          ) : (
+            <Text style={styles.recArtist}>No recommendations available</Text>
+          )}
+        </View>
+      )}
     </SafeAreaView>
   );
 }
-
-// WaveBar component (same as before)
-const WaveBar = React.memo(({ progress }) => {
-  const segments = useMemo(() => Array.from({ length: 24 }), []);
-  
-  return segments.map((_, idx) => {
-    const ratio = idx / segments.length;
-    const height = 6 + Math.sin(ratio * Math.PI) * 18;
-    const filled = ratio <= progress;
-    
-    return (
-      <View
-        key={idx}
-        style={{
-          width: 3,
-          marginHorizontal: 2,
-          borderRadius: 999,
-          height,
-          backgroundColor: filled ? "#ffffff" : "#444444",
-          opacity: filled ? 1 : 0.45,
-        }}
-      />
-    );
-  });
-});
 
 function formatTime(sec) {
   const s = Math.floor(sec || 0);
@@ -280,16 +360,21 @@ function formatTime(sec) {
 }
 
 const styles = StyleSheet.create({
+
   root: { flex: 1, backgroundColor: "#050509" },
   topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 4,
-  },
-  topTitleWrapper: { alignItems: "center" },
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "space-between",
+  paddingHorizontal: 18,
+  paddingTop: 12,
+  paddingBottom: 4,
+},
+
+  topTitleWrapper: { 
+    flex: 1,
+    justifyContent: "space-between",
+    alignItems: "center" },
   topTitle: { color: "#ffffff", fontSize: 13, fontWeight: "600" },
   container: {
     flex: 1,
@@ -307,45 +392,87 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   art: { width: "100%", height: "100%" },
-  metaWrapper: { alignItems: "center", marginBottom: 24 },
-  title: { color: "#ffffff", fontSize: 20, fontWeight: "800" },
-  subtitle: { marginTop: 6, color: "#a0a0a0", fontSize: 13 },
-  waveformWrapper: { width: "100%", marginBottom: 24 },
+  metaWrapper: { alignItems: "center", marginBottom: 28 },
+  title: { color: "#ffffff", fontSize: 22, fontWeight: "800" },
+  subtitle: { marginTop: 6, color: "#a0a0a0", fontSize: 14 },
+
+  // Seekbar styles
+  seekbarWrapper: { width: "100%", marginBottom: 28 },
   timeRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     marginBottom: 12,
     paddingHorizontal: 4,
   },
-  timeText: { color: "#a0a0a0", fontSize: 11 },
-  waveRow: { alignItems: "center", justifyContent: "center" },
-  waveSegmentRow: { flexDirection: "row", alignItems: "flex-end" },
-  hiddenSlider: {
+  timeText: { color: "#a0a0a0", fontSize: 12, fontWeight: "500" },
+  seekbarContainer: {
+    height: 40,
+    justifyContent: "center",
+    position: "relative",
+  },
+  seekbarBackground: {
     position: "absolute",
+    left: 0,
+    right: 0,
+    height: 4,
+    backgroundColor: "#2a2a2a",
+    borderRadius: 2,
+  },
+  seekbarProgress: {
+    position: "absolute",
+    left: 0,
+    height: 4,
+    backgroundColor: "#1DB954",
+    borderRadius: 2,
+    overflow: "visible",
+  },
+  progressGlow: {
+    position: "absolute",
+    right: 0,
+    top: -2,
+    width: 8,
+    height: 8,
+    backgroundColor: "#1DB954",
+    borderRadius: 4,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 6,
+    elevation: 5,
+  },
+  slider: {
     width: "100%",
     height: 40,
-    zIndex: 10,
-    opacity: 0,
   },
-  
+
   // Secondary controls (shuffle/repeat)
   secondaryControls: {
     flexDirection: "row",
     justifyContent: "space-between",
     width: "60%",
-    marginBottom: 16,
+    marginBottom: 20,
   },
   secondaryButton: {
     padding: 8,
+  },
+  repeatButtonContent: {
     position: "relative",
   },
-  repeatOneIndicator: {
+  repeatOneBadge: {
     position: "absolute",
-    top: 4,
-    right: 4,
-    color: "#1DB954",
+    top: -4,
+    right: -4,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: "#1DB954",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  repeatOneText: {
+    color: "#000",
     fontSize: 9,
-    fontWeight: "bold",
+    fontWeight: "900",
   },
 
   // Main controls
@@ -357,16 +484,111 @@ const styles = StyleSheet.create({
   },
   controlIconWrapper: { padding: 10 },
   playButton: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
+    width: 74,
+    height: 74,
+    borderRadius: 37,
     backgroundColor: "#1DB954",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
   },
-  
-  // Skeleton styles (same as before)
+
+  // Skeleton styles
   skeletonBox: { backgroundColor: "#1a1a1a" },
-  skeletonTitle: { width: 180, height: 20, borderRadius: 6, backgroundColor: "#1a1a1a", marginBottom: 8 },
-  skeletonSubtitle: { width: 120, height: 12, borderRadius: 4, backgroundColor: "#1a1a1a" },
+  skeletonTitle: {
+    width: 180,
+    height: 20,
+    borderRadius: 6,
+    backgroundColor: "#1a1a1a",
+    marginBottom: 8,
+  },
+  skeletonSubtitle: {
+    width: 120,
+    height: 12,
+    borderRadius: 4,
+    backgroundColor: "#1a1a1a",
+  },
+  // Seekbar styles
+seekbarWrapper: { width: "100%", marginBottom: 28 },
+timeRow: {
+  flexDirection: "row",
+  justifyContent: "space-between",
+  marginBottom: 12,
+  paddingHorizontal: 4,
+},
+timeText: { color: "#a0a0a0", fontSize: 12, fontWeight: "500" },
+seekbarContainer: {
+  height: 40,
+  justifyContent: "center",
+  position: "relative",
+},
+slider: {
+  width: "100%",
+  height: 40,
+},
+thumbGlow: {
+  position: "absolute",
+  top: "50%",
+  width: 12,
+  height: 12,
+  marginLeft: -6, // Center the glow on the thumb
+  marginTop: -6,
+  backgroundColor: "#050509",
+  borderRadius: 6,
+  shadowColor: "#1DB954",
+  shadowOffset: { width: 0, height: 0 },
+  shadowOpacity: 0.9,
+  shadowRadius: 8,
+  elevation: 8,
+  pointerEvents: "none", // Don't block slider interactions
+},
+recDrawer: {
+  position: "absolute",
+  right: 0,
+  top: 0,
+  bottom: 0,
+  width: "72%",
+  backgroundColor: "#0b0b0f",
+  paddingTop: 60,
+  paddingHorizontal: 16,
+  borderLeftWidth: 1,
+  borderLeftColor: "#1a1a1a",
+  zIndex: 50
+},
+
+recTitle: {
+  color: "#fff",
+  fontSize: 16,
+  fontWeight: "700",
+  marginBottom: 16,
+},
+
+recItem: {
+  flexDirection: "row",
+  alignItems: "center",
+  marginBottom: 14,
+},
+
+recImage: {
+  width: 44,
+  height: 44,
+  borderRadius: 6,
+  marginRight: 12,
+},
+
+recSong: {
+  color: "#fff",
+  fontSize: 14,
+  fontWeight: "600",
+},
+
+recArtist: {
+  color: "#a0a0a0",
+  fontSize: 12,
+},
+
 });

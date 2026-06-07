@@ -1,25 +1,28 @@
 // app/(tabs)/index.jsx - Right-side drawer with smooth transitions
 
-import React, { useEffect, useState, useRef } from "react";
+import { useAudioPlayerContext } from "@/context/Context";
+import { useAuth, useClerk, useUser } from '@clerk/clerk-expo';
+import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import axios from "axios";
+import { router } from "expo-router";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  Image,
-  FlatList,
   ActivityIndicator,
-  StyleSheet,
-  TouchableOpacity,
-  Platform,
-  Modal,
   Animated,
+  FlatList,
+  Image,
+  Linking,
+  Modal,
+  Platform,
   Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import axios from "axios";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { router } from "expo-router";
-import { useAudioPlayerContext } from "@/context/Context";
-import { useUser, useAuth, useClerk } from '@clerk/clerk-expo';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const CACHE_KEY = "top_artists";
@@ -34,9 +37,10 @@ export default function Index() {
   const { userId } = useAuth();
   const { signOut } = useClerk();
   const abortControllerRef = useRef(null);
-  const { recentPlayedTracks, playTrack } = useAudioPlayerContext();
+  const { recentPlayedTracks, playTrack, currentTrack } = useAudioPlayerContext();
+ 
 
-
+ 
   
   // Animation refs
   const slideAnim = useRef(new Animated.Value(300)).current;
@@ -79,7 +83,7 @@ export default function Index() {
       await signOut();
       router.replace('/(auth)/sign-in');
     } catch (err) {
-      console.error('Sign out error:', err);
+    //  console.error('Sign out error:', err);
     }
   };
 
@@ -155,6 +159,8 @@ export default function Index() {
       item.image?.[1] ||
       item.image?.[0];
 
+      const isPlaying = currentTrack?.id === item.id;
+
     return (
       <TouchableOpacity
         style={styles.recentCard}
@@ -169,9 +175,26 @@ export default function Index() {
             source={{ uri: cover?.link || "https://via.placeholder.com/120" }}
             style={styles.recentImage}
           />
+          {isPlaying && (
+              <View
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  backgroundColor: "rgba(0,0,0,0.35)",
+                }}
+              >
+                <Ionicons name="musical-notes" size={22} color="#1DB954" />
+              </View>
+            )}
+
         </View>
         <Text style={styles.recentTitle} numberOfLines={1}>
-          {item.name}
+          {item.name.replace(/&quot;/g, '"')}
         </Text>
         <Text style={styles.recentArtist} numberOfLines={1}>
           {item.primaryArtists}
@@ -213,7 +236,7 @@ export default function Index() {
         {/* Header with Menu Button on Right */}
         <View style={styles.header}>
           <View style={styles.headerContent}>
-            <Text style={styles.appTitle}>Syncy</Text>
+            <Text style={styles.appTitle}><Text style={{color: "#898989"}}>S</Text>yncy</Text>
             <Text style={styles.appSubtitle}>
               Dive into your favorite artists. Curated vibes, just for you.
             </Text>
@@ -273,115 +296,177 @@ export default function Index() {
 
       {/* Right-Side Off-Canvas Drawer */}
       <Modal
-        visible={drawerVisible}
-        transparent
-        animationType="none"
-        onRequestClose={toggleDrawer}
-        statusBarTranslucent
-      >
-        <View style={styles.drawerContainer}>
-          {/* Overlay */}
-          <Pressable 
-            style={styles.overlay} 
+  visible={drawerVisible}
+  transparent
+  animationType="none"
+  onRequestClose={toggleDrawer}
+  statusBarTranslucent
+>
+  <View style={styles.drawerContainer}>
+    {/* Overlay */}
+    <Pressable style={styles.overlay} onPress={toggleDrawer}>
+      <Animated.View
+        style={[styles.overlayBackground, { opacity: overlayAnim }]}
+      />
+    </Pressable>
+
+    {/* Drawer Panel */}
+    <Animated.View
+      style={[styles.drawer, { transform: [{ translateX: slideAnim }] }]}
+    >
+      <SafeAreaView style={styles.drawerContent} edges={["top", "right"]}>
+        {/* Header */}
+        <View style={styles.drawerHeader}>
+          <Text style={styles.drawerTitle}>Menu</Text>
+          <TouchableOpacity
             onPress={toggleDrawer}
+            style={styles.closeButton}
+            activeOpacity={0.7}
           >
-            <Animated.View 
-              style={[
-                styles.overlayBackground,
-                { opacity: overlayAnim }
-              ]} 
-            />
-          </Pressable>
-
-          {/* Drawer Panel - Right Side */}
-          <Animated.View 
-            style={[
-              styles.drawer,
-              { transform: [{ translateX: slideAnim }] }
-            ]}
-          >
-            <SafeAreaView style={styles.drawerContent} edges={['top', 'right']}>
-              {/* Close Button */}
-              <TouchableOpacity 
-                onPress={toggleDrawer}
-                style={styles.closeButton}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.closeIcon}>×</Text>
-              </TouchableOpacity>
-
-              {/* User Info Section */}
-              <View style={styles.userSection}>
-                <View style={styles.avatarContainer}>
-                  {user?.imageUrl ? (
-                    <Image 
-                      source={{ uri: user.imageUrl }} 
-                      style={styles.avatar}
-                    />
-                  ) : (
-                    <View style={styles.avatarPlaceholder}>
-                      <Text style={styles.avatarText}>
-                        {getUserDisplayName().charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={styles.userName}>{getUserDisplayName()}</Text>
-                {user?.primaryEmailAddress?.emailAddress && (
-                  <Text style={styles.userEmail}>
-                    {user.primaryEmailAddress.emailAddress}
-                  </Text>
-                )}
-              </View>
-
-              {/* Divider */}
-              <View style={styles.divider} />
-
-              {/* Menu Items */}
-              <View style={styles.menuItems}>
-                <TouchableOpacity 
-                  style={styles.menuItem}
-                  activeOpacity={0.7}
-                 
-                >
-                  <Text style={styles.menuItemIcon}>👤</Text>
-                  <Text style={styles.menuItemText}>Profile</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity 
-                  style={styles.menuItem}
-                  activeOpacity={0.7}
-                 
-                >
-                  <Text style={styles.menuItemIcon}>⚙️</Text>
-                  <Text style={styles.menuItemText}>Settings</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity 
-                  style={styles.menuItem}
-                  activeOpacity={0.7}
-                  
-                >
-                  <Text style={styles.menuItemIcon}>ℹ️</Text>
-                  <Text style={styles.menuItemText}>About</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Sign Out Button */}
-              <View style={styles.drawerFooter}>
-                <TouchableOpacity 
-                  style={styles.signOutButton}
-                  activeOpacity={0.8}
-                  onPress={handleSignOut}
-                >
-                  <Text style={styles.signOutIcon}>🚪</Text>
-                  <Text style={styles.signOutText}>Sign Out</Text>
-                </TouchableOpacity>
-              </View>
-            </SafeAreaView>
-          </Animated.View>
+            <Text style={styles.closeIcon}>×</Text>
+          </TouchableOpacity>
         </View>
-      </Modal>
+
+        {/* User Info */}
+        <View style={styles.userSection}>
+          <View style={styles.avatarContainer}>
+            {user?.imageUrl ? (
+              <Image source={{ uri: user.imageUrl }} style={styles.avatar} />
+            ) : (
+              <View style={styles.avatarPlaceholder}>
+                <Text style={styles.avatarText}>
+                  {getUserDisplayName().charAt(0).toUpperCase()}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text style={styles.userName}>{getUserDisplayName()}</Text>
+          {user?.primaryEmailAddress?.emailAddress && (
+            <Text style={styles.userEmail}>
+              {user.primaryEmailAddress.emailAddress}
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.divider} />
+
+        {/* Scrollable Menu */}
+        <ScrollView
+          style={styles.menuScrollView}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.menuItems}>
+            {/* Account Section */}
+            <View style={styles.sectionHeader}>
+              <Text style={{opacity: 0}}>Account</Text>
+            </View>
+
+           
+          { /*
+            <TouchableOpacity
+              style={styles.menuItem}
+              activeOpacity={0.7}
+              onPress={() => {
+                // Navigate to settings
+                toggleDrawer();
+              }}
+            >
+              <View style={styles.menuItemIconContainer}>
+                <Text style={styles.menuItemIcon}>⚙️</Text>
+              </View>
+              <View style={styles.menuItemContent}>
+                <Text style={styles.menuItemText}>Settings</Text>
+                <Text style={styles.menuItemSubtext}>
+                  Preferences & privacy
+                </Text>
+              </View>
+              <Text style={styles.menuItemChevron}>›</Text>
+            </TouchableOpacity>
+ */}
+            {/* Support Section */}
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionHeaderText}>Support</Text>
+            </View>
+
+            <TouchableOpacity
+              style={styles.menuItem}
+              activeOpacity={0.7}
+              onPress={() => {
+                Linking.openURL(`mailto:coding7691@gmail.com?subject=Syncy App Feedback from (${user?.username ||  user?.fullName ||  user?.firstName || ""})`);
+                toggleDrawer();
+              }}
+            >
+              <View style={styles.menuItemIconContainer}>
+                <Text style={styles.menuItemIcon}>💬</Text>
+              </View>
+              <View style={styles.menuItemContent}>
+                <Text style={styles.menuItemText}>Send Feedback</Text>
+                <Text style={styles.menuItemSubtext}>
+                  Help us improve
+                </Text>
+              </View>
+              <Text style={styles.menuItemChevron}>›</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.menuItem}
+              activeOpacity={0.7}
+              onPress={() => {
+                Linking.openURL('https://yogeshsaini.vercel.app/');
+                toggleDrawer();
+              }}
+            >
+              <View style={styles.menuItemIconContainer}>
+                <Text style={styles.menuItemIcon}>👨‍💻</Text>
+              </View>
+              <View style={styles.menuItemContent}>
+                <Text style={styles.menuItemText}>Developer</Text>
+                <Text style={styles.menuItemSubtext}>
+                  Visit portfolio
+                </Text>
+              </View>
+              <Text style={styles.menuItemChevron}>›</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.menuItem}
+              activeOpacity={0.7}
+              onPress={() => {
+                // Navigate to about
+                toggleDrawer();
+              }}
+            >
+              <View style={styles.menuItemIconContainer}>
+                <Text style={styles.menuItemIcon}>ℹ️</Text>
+              </View>
+              <View style={styles.menuItemContent}>
+                <Text style={styles.menuItemText}>About</Text>
+                <Text style={styles.menuItemSubtext}>
+                  App info & licenses
+                </Text>
+              </View>
+              <Text style={styles.menuItemChevron}>›</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+
+        {/* Footer */}
+        <View style={styles.drawerFooter}>
+          <TouchableOpacity
+            style={styles.signOutButton}
+            activeOpacity={0.8}
+            onPress={handleSignOut}
+          >
+            <Text style={styles.signOutIcon}>🚪</Text>
+            <Text style={styles.signOutText}>Sign Out</Text>
+          </TouchableOpacity>
+          <Text style={styles.versionText}>Version 1.0.0</Text>
+        </View>
+      </SafeAreaView>
+    </Animated.View>
+  </View>
+</Modal>
+
     </SafeAreaView>
   );
 }
@@ -468,6 +553,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: "#333",
     marginBottom: 8,
+    position: "relative"
   },
   recentImage: {
     width: "100%",
@@ -496,8 +582,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   artistImageWrapper: {
-    width: 140,
-    height: 140,
+    width: 120,
+    height: 120,
     borderRadius: 70,
     overflow: "hidden",
     marginBottom: 8,
@@ -515,7 +601,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 
-  // Drawer Styles - Right Side
+  // Drawer Styles
   drawerContainer: {
     flex: 1,
   },
@@ -524,55 +610,76 @@ const styles = StyleSheet.create({
   },
   overlayBackground: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
   },
   drawer: {
     position: 'absolute',
     right: 0,
     top: 0,
     bottom: 0,
-    width: 300,
-    backgroundColor: '#1a1a1a',
+    width: 320,
+    backgroundColor: '#141414',
+    borderTopLeftRadius: 24,
+    borderBottomLeftRadius: 24,
     ...Platform.select({
       ios: {
         shadowColor: '#000',
-        shadowOffset: { width: -2, height: 0 },
-        shadowOpacity: 0.4,
-        shadowRadius: 12,
+        shadowOffset: { width: -4, height: 0 },
+        shadowOpacity: 0.5,
+        shadowRadius: 16,
       },
       android: {
-        elevation: 20,
+        elevation: 24,
       },
     }),
   },
   drawerContent: {
     flex: 1,
   },
-  closeButton: {
-    alignSelf: 'flex-start',
-    padding: 12,
-    marginLeft: 8,
-    marginTop: 4,
-  },
-  closeIcon: {
-    fontSize: 40,
-    color: '#fff',
-    fontWeight: '200',
-    lineHeight: 40,
-  },
-  userSection: {
-    paddingHorizontal: 24,
-    paddingVertical: 24,
+  drawerHeader: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
   },
+  closeButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#242424',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  closeIcon: {
+    fontSize: 24,
+    color: '#fff',
+    fontWeight: '300',
+  },
+  drawerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#fff',
+    letterSpacing: 0.5,
+  },
+  userSection: {
+    paddingHorizontal: 20,
+    paddingVertical: 20,
+    alignItems: 'center',
+    backgroundColor: '#1a1a1a',
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 16,
+  },
   avatarContainer: {
-    marginBottom: 16,
+    marginBottom: 14,
     ...Platform.select({
       ios: {
         shadowColor: '#1DB954',
         shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
+        shadowOpacity: 0.4,
+        shadowRadius: 12,
       },
       android: {
         elevation: 8,
@@ -580,16 +687,16 @@ const styles = StyleSheet.create({
     }),
   },
   avatar: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     borderWidth: 3,
-    borderColor: '#1DB954',
+   
   },
   avatarPlaceholder: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     backgroundColor: '#1DB954',
     justifyContent: 'center',
     alignItems: 'center',
@@ -597,65 +704,105 @@ const styles = StyleSheet.create({
     borderColor: '#15a045',
   },
   avatarText: {
-    fontSize: 36,
+    fontSize: 32,
     fontWeight: '800',
     color: '#fff',
   },
   userName: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '700',
     color: '#fff',
-    marginBottom: 6,
+    marginBottom: 4,
     textAlign: 'center',
   },
   userEmail: {
-    fontSize: 13,
-    color: '#b3b3b3',
+    fontSize: 12,
+    color: '#888',
     textAlign: 'center',
   },
   divider: {
     height: 1,
-    backgroundColor: '#333',
-    marginVertical: 12,
+    backgroundColor: '#242424',
+    marginVertical: 16,
+    marginHorizontal: 16,
+  },
+  menuScrollView: {
+    flex: 1,
   },
   menuItems: {
-    flex: 1,
-    paddingTop: 12,
+    paddingTop: 4,
+    paddingBottom: 12,
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 18,
-    paddingHorizontal: 24,
-    borderRadius: 8,
-    marginHorizontal: 12,
-    marginBottom: 4,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    marginHorizontal: 16,
+    marginBottom: 6,
+    borderRadius: 12,
+    backgroundColor: '#1a1a1a',
+  },
+  menuItemPressed: {
+    backgroundColor: '#242424',
+  },
+  menuItemIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#242424',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
   },
   menuItemIcon: {
-    fontSize: 22,
-    marginRight: 16,
+    fontSize: 20,
+  },
+  menuItemContent: {
+    flex: 1,
   },
   menuItemText: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#fff',
     fontWeight: '600',
+    marginBottom: 2,
+  },
+  menuItemSubtext: {
+    fontSize: 11,
+    color: '#666',
+  },
+  menuItemChevron: {
+    fontSize: 18,
+    color: '#444',
+  },
+  sectionHeader: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    marginTop: 8,
+  },
+  sectionHeaderText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#666',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
   },
   drawerFooter: {
-    paddingHorizontal: 24,
-    paddingVertical: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
     borderTopWidth: 1,
-    borderTopColor: '#333',
+    borderTopColor: '#242424',
   },
   signOutButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ff4444',
+    backgroundColor: '#d32f2f',
     paddingVertical: 16,
-    borderRadius: 12,
+    borderRadius: 14,
     ...Platform.select({
       ios: {
-        shadowColor: '#ff4444',
+        shadowColor: '#d32f2f',
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.3,
         shadowRadius: 8,
@@ -666,13 +813,20 @@ const styles = StyleSheet.create({
     }),
   },
   signOutIcon: {
-    fontSize: 20,
+    fontSize: 18,
     marginRight: 10,
   },
   signOutText: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: '#fff',
     letterSpacing: 0.5,
+  },
+  versionText: {
+    textAlign: 'center',
+    fontSize: 11,
+    color: '#444',
+    marginTop: 12,
+    fontWeight: '600',
   },
 });

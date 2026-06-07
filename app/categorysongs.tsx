@@ -25,7 +25,7 @@ const CACHE_DURATION = 30 * 60 * 1000; // 30 minutes
 export default function CategorySongsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const { playTrack } = useAudioPlayerContext();
+  const { playTrack, currentTrack } = useAudioPlayerContext();
 
   const [playlistData, setPlaylistData] = useState(null);
   const [songs, setSongs] = useState([]);
@@ -35,6 +35,8 @@ export default function CategorySongsScreen() {
 
   const abortControllerRef = useRef(null);
   const isMountedRef = useRef(true);
+
+  
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -184,12 +186,15 @@ export default function CategorySongsScreen() {
 
     const artistName = 
       item.artists?.primary?.[0]?.name || 
-      item.artists?.all?.[0]?.name ||
+      item.artists?.all?.[0]?.name || item?.primaryArtists ||
       "Unknown Artist";
 
     const duration = item.duration 
       ? `${Math.floor(item.duration / 60)}:${String(item.duration % 60).padStart(2, '0')}`
       : null;
+
+      const isPlaying = currentTrack?.id === item.id;
+
 
     return (
       <TouchableOpacity
@@ -207,14 +212,22 @@ export default function CategorySongsScreen() {
             {artistName}
           </Text>
         </View>
+        
+
+       
+
+       {isPlaying && (
+  <Ionicons
+    name="musical-notes"
+    size={18}
+    color="#1DB954"
+    style={{ marginRight: 8 }}
+  />
+       )}
 
         {duration && (
           <Text style={styles.songDuration}>{duration}</Text>
         )}
-
-        <TouchableOpacity style={styles.moreButton}>
-          <Ionicons name="ellipsis-vertical" size={20} color="#9a9a9a" />
-        </TouchableOpacity>
       </TouchableOpacity>
     );
   };
